@@ -1,0 +1,1 @@
+{"name":"yol-defteri","private":true,"type":"module","scripts":{"test":"node --test test/core.test.js"}}

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Yol Defteri</title>
+<meta name="description" content="Araçla yapılan yolculukları konumdan kaydeden, kilometreyi ve gidilen illeri haritada gösteren kişisel yol defteri.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Yol Defteri">
+<meta name="theme-color" content="#0b4da2">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/192.png">
+<link rel="apple-touch-icon" href="icons/180.png">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <section id="harita" class="sayfa" aria-label="Harita">
+    <div id="map"></div>
+    <div class="ust">
+      <div class="levha" id="levha"></div>
+    </div>
+    <div class="yan">
+      <button id="konum" class="yuvar" aria-label="Konumuma git"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+      <button id="sigdir" class="yuvar" aria-label="Tüm Türkiye'yi göster"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    </div>
+    <div class="alt" id="alt"></div>
+  </section>
+
+  <section id="yolculuklar" class="sayfa liste" hidden>
+    <header><h1>Yolculuklar</h1><button class="duz" data-ac="ekle">Yolculuk ekle</button></header>
+    <div class="suzgec">
+      <input id="ara" type="search" placeholder="Şehir veya not ara" aria-label="Şehir veya not ara">
+      <div class="cipler" id="tagcip"><button data-t="" aria-pressed="true">Tümü</button><button data-t="is" aria-pressed="false">İş</button><button data-t="ozel" aria-pressed="false">Özel</button></div>
+    </div>
+    <div id="ylist"></div>
+  </section>
+
+  <section id="sehirler" class="sayfa liste" hidden>
+    <header><h1 id="sbaslik">Şehirler</h1></header>
+    <p class="aciklama">45 dakikadan uzun durduğun il “gidilen”, yalnızca içinden geçtiğin il “geçilen” sayılır.</p>
+    <div class="cipler" id="scip"></div>
+    <div id="slist"></div>
+  </section>
+
+  <section id="ozet" class="sayfa liste" hidden>
+    <header><h1>Özet</h1><button class="duz" data-ac="ayarlar">Ayarlar</button></header>
+    <div class="cipler" id="yilcip"></div>
+    <div id="olist"></div>
+  </section>
+</main>
+
+<nav aria-label="Bölümler">
+  <button data-s="harita" aria-current="page"><svg viewBox="0 0 24 24"><path d="M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20"/></svg>Harita</button>
+  <button data-s="yolculuklar"><svg viewBox="0 0 24 24"><path d="M8 3 5 21M16 3l3 18M12 4v3M12 10.5v3M12 17v3"/></svg>Yolculuklar</button>
+  <button data-s="sehirler"><svg viewBox="0 0 24 24"><path d="M4 4h16v10H4zM12 14v7M8 9h8"/></svg>Şehirler</button>
+  <button data-s="ozet"><svg viewBox="0 0 24 24"><path d="M5 20v-7M12 20V4M19 20v-11"/></svg>Özet</button>
+</nav>
+
+<dialog id="dlg"><div id="dlgic"></div></dialog>
+<div id="bildirim" role="status" aria-live="polite" hidden></div>
+<input type="file" id="dosya" accept=".json,.gpx,application/json,application/gpx+xml" hidden multiple>
+<script src="vendor/leaflet.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
