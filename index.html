@@ -22,11 +22,16 @@
   <section id="harita" class="sayfa" aria-label="Harita">
     <div id="map"></div>
     <div class="ust">
-      <div class="levha" id="levha"></div>
-    </div>
-    <div class="yan">
-      <button id="konum" class="yuvar" aria-label="Konumuma git"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
-      <button id="sigdir" class="yuvar" aria-label="Tüm Türkiye'yi göster"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      <div id="ustic">
+        <button id="arabar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>Nereye gidiyorsun?</button>
+        <div id="plust" hidden></div>
+        <div id="yon" hidden></div>
+        <div class="levha" id="levha"></div>
+      </div>
+      <div class="yan">
+        <button id="konum" class="yuvar" aria-label="Konumuma git"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+        <button id="sigdir" class="yuvar" aria-label="Tüm Türkiye'yi göster"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      </div>
     </div>
     <div class="alt" id="alt"></div>
   </section>
@@ -61,6 +66,7 @@
   <button data-s="ozet"><svg viewBox="0 0 24 24"><path d="M5 20v-7M12 20V4M19 20v-11"/></svg>Özet</button>
 </nav>
 
+<dialog id="arama" aria-label="Yer ara"></dialog>
 <dialog id="dlg"><div id="dlgic"></div></dialog>
 <div id="bildirim" role="status" aria-live="polite" hidden></div>
 <input type="file" id="dosya" accept=".json,.gpx,application/json,application/gpx+xml" hidden multiple>

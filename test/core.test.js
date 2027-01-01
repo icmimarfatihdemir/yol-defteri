@@ -58,8 +58,28 @@ test('GPX, özet ve CSV', () => {
   const t = C.gpxOku(`<gpx><trk><trkseg>${n.join('')}</trkseg></trk></gpx>`, bul); assert.equal(t.length, 1); assert.ok(Math.abs(t[0].km - 11) < .2);
   t[0].note = '=1+1;"x"'; const o = C.ozet(t); assert.equal(o.adet, 1); assert.equal(o.gun, 1); assert.ok(C.csv(t, bul.ad).includes(`"'=1+1;""x"""`));
 });
+const kodla = p => { let s = '', a = 0, b = 0; const y = v => { v = v < 0 ? ~(v << 1) : v << 1; while (v >= 32) { s += String.fromCharCode((32 | v & 31) + 63); v >>= 5; } s += String.fromCharCode(v + 63); }; for (const [x, z] of p) { const i = Math.round(x * 1e5), j = Math.round(z * 1e5); y(i - a); y(j - b); a = i; b = j; } return s; };
+const adim = (type, modifier, distance, ref, name = '') => ({ distance, duration: distance / 20, ref, name, maneuver: { type, modifier } });
+const P = [[37, 35.32], [37.97, 34.68], [38.73, 35.49], [39.75, 37.02]];
 test('OSRM rotası okunur', () => {
-  const y = C.rotaOku({ code: 'Ok', routes: [{ distance: 500400, geometry: { coordinates: [[35.32, 37.0], [34.68, 37.97], [35.49, 38.73], [37.02, 39.75]] } }] }, bul);
-  assert.equal(y[0].km, 500); for (const il of [1, 51, 38, 58]) assert.ok(y[0].gecilen.includes(il), 'il ' + il);
-  assert.deepEqual(C.rotaOku({ code: 'NoRoute' }, bul), []); assert.match(C.rotaAdresi([1, 38, 58]), /35.32,37;35.49,38.73;37.02,39.75\?.*alternatives=false/);
+  assert.deepEqual(C.cizgiCoz(kodla(P)), P); assert.deepEqual(C.cizgiCoz('_p~iF~ps|U_ulLnnqC'), [[38.5, -120.2], [40.7, -120.95]]);
+  const y = C.rotaOku({ code: 'Ok', routes: [{ distance: 500400, duration: 20000, geometry: kodla(P), legs: [{ steps: [adim('depart', 'left', 120000, 'O-21'), adim('new name', 'straight', 80000, 'O-21'), adim('off ramp', 'slight right', 300400, 'D300; E88', 'Sivas Yolu'), adim('arrive', 'right', 0)] }] }] }, bul)[0];
+  assert.equal(y.km, 500); for (const il of [1, 51, 38, 58]) assert.ok(y.gecilen.includes(il), 'il ' + il);
+  assert.deepEqual(y.yollar, ['D300', 'O-21']); assert.deepEqual(y.adim.map(a => a.ne), ['Çıkıştan sağdan ayrıl', 'Hedefin sağda']); assert.equal(y.adim[0].m, 200000); assert.equal(y.adim[0].yol, 'D300 · Sivas Yolu');
+  assert.deepEqual(C.rotaOku({ code: 'NoRoute' }, bul), []);
+  const g = C.rotaOku({ code: 'Ok', routes: [{ distance: 1e5, geometry: kodla([[39.75, 37.02], [37.1, 35.3], [36.9, 34.9], [37, 35.32]]) }] }, bul)[0]; assert.deepEqual([g.from, g.to], [58, 1]);
+  assert.match(C.rotaAdresi([{ lat: 37, lng: 35.32 }, { lat: 38.73, lng: 35.49 }, { lat: 39.75, lng: 37.02 }]), /35.32,37;35.49,38.73;37.02,39.75\?.*alternatives=false/);
+});
+test('izleyici: kalan yol, sıradaki dönüş, rotadan çıkma, varış', () => {
+  const tam = []; for (let i = 0; i <= 100; i++) tam.push([39.9 + i * .001, 32.8]); for (let i = 1; i <= 100; i++) tam.push([40, 32.8 + i * .001]);
+  const m1 = C.mesafe(39.9, 32.8, 40, 32.8), m2 = C.mesafe(40, 32.8, 40, 32.9), r = { tam, m: m1 + m2, sn: 1000, adim: [{ m: m1, sn: 500, ne: 'Sağa dön' }, { m: m1 + m2, sn: 1000, ne: 'Vardın' }] };
+  const z = new C.Izleyici(r); let d = z.konum(39.95, 32.8001); assert.equal(d.adim.ne, 'Sağa dön'); assert.ok(Math.abs(d.adimM - m1 / 2) < 30 && Math.abs(d.kalanSn - 750) < 5);
+  d = z.konum(40, 32.85); assert.equal(d.adim.ne, 'Vardın'); assert.ok(Math.abs(d.kalanM - m2 / 2) < 30);
+  for (let i = 0; i < 3; i++) d = z.konum(40.01, 32.86); assert.ok(d.cikti); d = z.konum(40, 32.8999); assert.ok(d.vardi && !d.cikti);
+});
+test('yer arama sonuçları', () => {
+  const y = C.yerOku({ features: [{ geometry: { coordinates: [37.01, 39.75] }, properties: { name: 'Sivas Kongre Müzesi', street: 'İnönü Bulvarı', city: 'Sivas', state: 'Sivas', countrycode: 'TR', country: 'Türkiye' } }, { geometry: {}, properties: { name: 'x' } }] });
+  assert.deepEqual(y, [{ ad: 'Sivas Kongre Müzesi', adr: 'İnönü Bulvarı, Sivas', lat: 39.75, lng: 37.01 }]);
+  assert.deepEqual(C.yerOku({ features: [{ geometry: { coordinates: [35.3, 37] }, properties: { geocoding: { name: 'Optimum', street: 'Girne Bulvarı', city: 'Adana', country_code: 'tr', country: 'Türkiye' } } }] }), [{ ad: 'Optimum', adr: 'Girne Bulvarı, Adana', lat: 37, lng: 35.3 }]);
+  assert.equal(C.ilAra('siv')[0].il, 58); assert.equal(C.ilAra('ISP')[0].il, 32); assert.equal(C.ilAra('izm')[0].il, 35);
 });

@@ -152,14 +152,82 @@ export const kusUcusu = (a, b) => mesafe(ILLER[a][1], ILLER[a][2], ILLER[b][1], 
 export const tahminKm = (a, b) => Math.round(kusUcusu(a, b) * 1.3);
 
 /* ---------- Karayolu rotası (OSRM) ---------- */
-export const rotaAdresi = iller => 'https://router.project-osrm.org/route/v1/driving/' + iller.map(k => `${ILLER[k][2]},${ILLER[k][1]}`).join(';') + `?overview=full&geometries=geojson&alternatives=${iller.length === 2 ? 3 : 'false'}`;
-export function rotaOku(veri, bul) { // [{km, pts, gecilen}], kısa olan değil OSRM'nin en hızlısı önce
+export const rotaAdresi = n => 'https://router.project-osrm.org/route/v1/driving/' + n.map(k => `${+k.lng.toFixed(5)},${+k.lat.toFixed(5)}`).join(';') + `?overview=full&geometries=polyline&steps=true&alternatives=${n.length === 2 ? 3 : 'false'}`;
+export function cizgiCoz(s) { // polyline5 -> [[lat, lng]]
+  const p = []; let i = 0, a = 0, b = 0;
+  const oku = () => { let r = 0, k = 0, c; do { c = s.charCodeAt(i++) - 63; r |= (c & 31) << k; k += 5; } while (c >= 32); return r & 1 ? ~(r >> 1) : r >> 1; };
+  while (i < s.length) { a += oku(); b += oku(); p.push([a / 1e5, b / 1e5]); }
+  return p;
+}
+const YON = { left: 'Sola dön', right: 'Sağa dön', 'slight left': 'Hafif sola', 'slight right': 'Hafif sağa', 'sharp left': 'Keskin sola', 'sharp right': 'Keskin sağa', straight: 'Düz devam et', uturn: 'U dönüşü yap' };
+export function talimat(a) {
+  const m = a.maneuver || {}, y = m.modifier || 'straight', sol = y.includes('left'), yan = y === 'straight' || y === 'uturn' ? '' : sol ? 'soldan' : 'sağdan';
+  switch (m.type) {
+    case 'depart': return 'Yola çık';
+    case 'arrive': return y === 'left' ? 'Hedefin solda' : y === 'right' ? 'Hedefin sağda' : 'Hedefine vardın';
+    case 'roundabout': case 'rotary': return m.exit ? `Dönel kavşaktan ${m.exit}. çıkışa gir` : 'Dönel kavşağa gir';
+    case 'merge': return 'Yola katıl';
+    case 'on ramp': return yan ? `Bağlantı yoluna ${yan} gir` : 'Bağlantı yoluna gir';
+    case 'off ramp': return yan ? `Çıkıştan ${yan} ayrıl` : 'Çıkıştan ayrıl';
+    case 'fork': return yan ? `Yol ayrımında ${sol ? 'solda' : 'sağda'} kal` : 'Yol ayrımında düz devam et';
+    default: return YON[y] || 'Düz devam et';
+  }
+}
+const ONEMSIZ = a => /^exit r/.test(a.maneuver?.type) || ['new name', 'notification'].includes(a.maneuver?.type) && !/left|right|uturn/.test((a.maneuver?.modifier || '').replace(/slight (left|right)/, '')) || (a.maneuver?.type === 'continue' && a.maneuver?.modifier === 'straight');
+// Dönüş: [{km, sn, tam, pts, gecilen, yollar, adim}], en hızlısı önce
+export function rotaOku(veri, bul) {
   if (veri?.code !== 'Ok' || !Array.isArray(veri.routes)) return [];
-  return veri.routes.filter(y => y.distance > 0 && y.geometry?.coordinates?.length > 1).map(y => {
-    const t = yolculukKur({ id: '', src: 'manual', p: y.geometry.coordinates.map(([x, e]) => [e, x, 0]), km: y.distance / 1000, bul });
-    return { km: Math.round(y.distance / 1000), pts: t.pts, gecilen: t.gecilen };
+  return veri.routes.filter(y => y.distance > 0 && y.geometry).map(y => {
+    const tam = typeof y.geometry === 'string' ? cizgiCoz(y.geometry) : y.geometry.coordinates.map(([x, e]) => [e, x]);
+    const t = yolculukKur({ id: '', src: 'manual', p: tam.map(n => [n[0], n[1], 0]), km: y.distance / 1000, bul }), adim = [], yol = new Map(); let m = 0, sn = 0;
+    (y.legs || []).forEach((l, li) => (l.steps || []).forEach(a => {
+      const ad = a.ref ? a.ref.split(/[;,]/)[0].trim() : a.name || ''; if (ad) yol.set(ad, (yol.get(ad) || 0) + a.distance);
+      const son = a.maneuver?.type === 'arrive', ara = son && li < y.legs.length - 1;
+      if (a.maneuver?.type !== 'depart' && !ONEMSIZ(a)) adim.push({ m, sn, ne: ara ? 'Durağa vardın' : talimat(a), yol: [a.ref && a.ref.split(/[;,]/)[0].trim(), a.name].filter(Boolean).join(' · '), yon: son ? 'varis' : /round|rotary/.test(a.maneuver?.type) ? 'kavsak' : a.maneuver?.modifier || 'straight' });
+      m += a.distance; sn += a.duration;
+    }));
+    return { km: y.distance >= 1e5 ? Math.round(y.distance / 1000) : Math.round(y.distance / 100) / 10, m: y.distance, sn: y.duration || 0, tam, pts: t.pts, from: t.from, to: t.to, gecilen: t.gecilen, yollar: [...yol].sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]), adim };
   });
 }
+// Seçilen rotada nerede olunduğunu izler: kalan yol, kalan süre, sıradaki dönüş, rotadan çıkma
+export class Izleyici {
+  constructor(r) {
+    this.r = r; this.i = 0; this.disi = 0; this.d = [0];
+    for (let i = 1; i < r.tam.length; i++) this.d.push(this.d[i - 1] + mesafe(...r.tam[i - 1], ...r.tam[i]));
+    this.o = r.m / (this.d.at(-1) || 1);
+  }
+  konum(lat, lng, acc = 10) {
+    const t = this.r.tam, c = Math.cos(lat * RAD), M = 111195; let en = Infinity, yer = 0, ei = 0;
+    const tara = (a, b) => { for (let i = Math.max(1, a); i < Math.min(t.length, b); i++) {
+      const ax = (t[i - 1][1] - lng) * c * M, ay = (t[i - 1][0] - lat) * M, dx = (t[i][1] - t[i - 1][1]) * c * M, dy = (t[i][0] - t[i - 1][0]) * M;
+      const k = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1))), u = Math.hypot(ax + k * dx, ay + k * dy);
+      if (u < en - .5) { en = u; ei = i; yer = this.d[i - 1] + k * (this.d[i] - this.d[i - 1]); }
+    } };
+    tara(this.i - 20, this.i + 400); if (en > 150) tara(1, t.length); // önce yakın çevre, gerekirse tüm yol
+    if (en > Math.max(60, acc * 1.5)) this.disi++; else { this.disi = 0; this.i = ei; this.yer = yer * this.o; }
+    const m = this.yer ?? 0, a = this.r.adim, s = a.find(x => x.m > m + 5) || a.at(-1);
+    let once = { m: 0, sn: 0 }; for (const x of a) if (x.m <= m) once = x;
+    const sonra = s && s.m > once.m ? s : { m: this.r.m, sn: this.r.sn }, oran = Math.max(0, Math.min(1, (m - once.m) / (sonra.m - once.m || 1)));
+    return { kalanM: Math.max(0, this.r.m - m), kalanSn: Math.max(0, this.r.sn - (once.sn + oran * (sonra.sn - once.sn))), adim: s, adimM: s ? Math.max(0, s.m - m) : 0, cikti: this.disi >= 3, vardi: this.r.m - m < 60 && !this.disi };
+  }
+}
+
+/* ---------- Yer arama (Photon ve Nominatim) ---------- */
+export const aramaAdresi = (q, k = null) => `https://photon.komoot.io/api?q=${encodeURIComponent(q)}&limit=8` + `&lat=${(k?.lat ?? 39).toFixed(1)}&lon=${(k?.lng ?? 35).toFixed(1)}&location_bias_scale=0.4`;
+export const tersAdresi = (lat, lng) => `https://nominatim.openstreetmap.org/reverse?format=geocodejson&addressdetails=1&accept-language=tr&lat=${lat.toFixed(5)}&lon=${lng.toFixed(5)}`;
+// Yedek arama (Nominatim): yalnızca kullanıcı "Ara"ya basınca, kuralları yazarken aramaya izin vermiyor
+export const yedekAdresi = q => `https://nominatim.openstreetmap.org/search?format=geocodejson&addressdetails=1&limit=8&accept-language=tr&q=${encodeURIComponent(q)}`;
+const nomDuz = f => { const g = f.properties?.geocoding; return g ? { ...f, properties: { name: g.name, street: g.street, housenumber: g.housenumber, locality: g.locality, district: g.district, city: g.city, county: g.county, state: g.state, country: g.country, countrycode: (g.country_code || '').toUpperCase() } } : f; };
+export function yerOku(veri) {
+  const gor = new Set();
+  return (veri?.features || []).map(nomDuz).map(f => {
+    const p = f.properties || {}, [lng, lat] = f.geometry?.coordinates || [], sokak = [p.street, p.housenumber].filter(Boolean).join(' '), ad = p.name || sokak || p.district || p.city || p.county || p.state;
+    const adr = [...new Set([p.name ? sokak : '', p.locality, p.district, p.city, p.county, p.state, p.countrycode === 'TR' ? '' : p.country].filter(x => x && x !== ad))].join(', ');
+    return { ad, adr, lat, lng };
+  }).filter(y => { const k = y.ad + '|' + y.adr; if (!y.ad || !Number.isFinite(y.lat) || !Number.isFinite(y.lng) || gor.has(k)) return false; gor.add(k); return true; });
+}
+export const sade = s => String(s).toLocaleLowerCase('tr').replace(/[çğıöşüâî]/g, c => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i' }[c])).trim();
+export const ilAra = q => { const s = sade(q); return s ? ILLER.map((x, k) => x && { ad: x[0], adr: 'İl merkezi', lat: x[1], lng: x[2], il: k }).filter(x => x && sade(x.ad).startsWith(s)).slice(0, 3) : []; };
 
 /* ---------- Dosya aktarımı ---------- */
 const ARAC = /passenger.?vehicle|^in.?vehicle$|^in.?car$|^driving$|taxi|motorcycl/i;
@@ -287,6 +355,6 @@ export function csv(trips, ad, arac = () => ['', '']) {
   const sa = t => new Date(t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
   const sat = [['Tarih', 'Başlangıç', 'Bitiş', 'Nereden', 'Nereye', 'Km', 'Tahmini km', 'Tür', 'Plaka', 'Araç', 'Not', 'Kaynak']];
   for (const t of [...trips].sort((a, b) => a.start - b.start)) sat.push([new Date(t.start).toLocaleDateString('tr-TR'), t.src === 'manual' ? '' : sa(t.start), t.src === 'manual' ? '' : sa(t.end),
-    ad(t.from), ad(t.to), String(t.km).replace('.', ','), String(t.tahmini || 0).replace('.', ','), t.tag === 'ozel' ? 'Özel' : 'İş', ...arac(t), t.note, { live: 'Canlı kayıt', google: 'Google', manual: 'Elle', gpx: 'GPX' }[t.src]]);
+    [t.yerA, ad(t.from)].filter(Boolean).join(', '), [t.yerB, ad(t.to)].filter(Boolean).join(', '), String(t.km).replace('.', ','), String(t.tahmini || 0).replace('.', ','), t.tag === 'ozel' ? 'Özel' : 'İş', ...arac(t), t.note, { live: 'Canlı kayıt', google: 'Google', manual: 'Elle', gpx: 'GPX' }[t.src]]);
   return '\ufeff' + sat.map(r => r.map(g).join(';')).join('\r\n');
 }
