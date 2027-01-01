@@ -137,3 +137,9 @@ label small,.ipucu{font-weight:400;color:var(--ink2);font-size:14px}
 .foto{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;background:var(--yuz)}
 #vonizle .foto{margin-bottom:10px}.arac .foto{grid-column:1/-1;max-width:520px}
 .aracdugme .foto{width:62px;height:38px;aspect-ratio:auto;border-radius:7px;flex:none;margin-left:-6px}
+
+.rotalar{border:0;margin:0;padding:0;display:grid;gap:8px}.rotalar legend{font-weight:600;font-size:15px;padding:0;margin-bottom:6px}
+.rotalar label{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:12px;align-items:center;min-height:52px;padding:8px 14px;border-radius:10px;background:var(--yuz);font-weight:500}
+.rotalar input{width:22px;min-height:22px;height:22px;margin:0;padding:0;accent-color:var(--mavi)}.rotalar label:has(:checked){outline:2px solid var(--mavi-yazi)}.rotalar b{white-space:nowrap}
+#frota:empty{display:none}
+@media(display-mode:standalone){.ust{top:calc(env(safe-area-inset-top) + 16px)}.yan{top:calc(env(safe-area-inset-top) + 124px)}}

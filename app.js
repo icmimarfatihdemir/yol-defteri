@@ -52,6 +52,23 @@ async function fotoKucult(f) { // telefondaki fotoğrafı küçültüp saklanabi
     c.width = Math.round(i.naturalWidth * o); c.height = Math.round(i.naturalHeight * o); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .82);
   } finally { URL.revokeObjectURL(u); }
 }
+async function rotaGetir(iller) {
+  const a = new AbortController(), z = setTimeout(() => a.abort(), 15000);
+  try { const y = await fetch(C.rotaAdresi(iller), { signal: a.signal, credentials: 'omit' }); if (!y.ok) throw new Error(y.status); return C.rotaOku(await y.json(), bul); } finally { clearTimeout(z); }
+}
+// Seçilen şehirler için gerçek yolları listeler; seçilince haber verir
+function rotaKutu(kutu, secildi) {
+  let sira = 0;
+  return async (a, b, ara) => {
+    const no = ++sira; secildi(null); if (!a || !b || a === b) { kutu.innerHTML = ''; return; }
+    kutu.innerHTML = '<p class="ipucu">Yollar aranıyor…</p>'; let l = [];
+    try { l = await rotaGetir(ara && ara !== a && ara !== b ? [a, ara, b] : [a, b]); } catch (e) { console.warn('rota', e); }
+    if (no !== sira || !kutu.isConnected) return;
+    if (!l.length) { kutu.innerHTML = '<p class="ipucu">Yol bulunamadı, internet kapalı olabilir. Düz çizgiyle kaydedilir; sonra yolculuğa dokunup “Rotayı seç” ile düzeltebilirsin.</p>'; return; }
+    kutu.innerHTML = `<fieldset class="rotalar"><legend>Hangi yoldan?</legend>${l.map((y, i) => { const g = y.gecilen.filter(k => k !== a && k !== b).map(ad); return `<label><input type="radio" name="rota" value="${i}"${i ? '' : ' checked'}><span>${g.length ? h(g.join(', ')) + ' üzerinden' : 'Doğrudan'}</span><b>${sayi(y.km)} km</b></label>`; }).join('')}</fieldset>`;
+    kutu.onchange = e => { if (e.target.name === 'rota') secildi(l[+e.target.value]); }; secildi(l[0]);
+  };
+}
 const secili = () => aracBul(S.ayar.arac)?.id ?? null;
 const BIRIM = { Elektrik: 'kWh' };
 const yakitHesap = (a, k) => { const m = k * (a.tuketim || 0) / 100; return { m, tl: m * (a.yakit || 0), b: BIRIM[a.yakitTur] || 'litre' }; };
@@ -68,7 +85,7 @@ function bildir(m, eylem, f) {
 
 /* ---------- Harita ---------- */
 const TR = [[35.9, 25.9], [42.1, 44.8]];
-const dolgu = () => ({ paddingTopLeft: [4, 110], paddingBottomRight: [4, $('alt').offsetHeight + 40] });
+const dolgu = () => ({ paddingTopLeft: [S.odak ? 24 : 4, S.odak ? 125 : 110], paddingBottomRight: [S.odak ? 70 : 4, $('alt').offsetHeight + (S.odak ? 60 : 40)] });
 function haritaKur(geo) {
   renk = Object.fromEntries(['mavi', 'kara', 'gecilen', 'sinir', 'yol', 'deniz'].map(k => [k, css('--' + k)]));
   map = L.map('map', { zoomControl: false, minZoom: 4, maxZoom: 18, zoomSnap: .25, attributionControl: true });
@@ -106,7 +123,7 @@ function cizgi(p, kalin, kesik) {
 function izleriCiz() {
   izKatman.clearLayers(); canliCizgi = null;
   const liste = S.odak ? [S.odak] : S.trips;
-  for (const t of liste) if (t.pts?.length > 1) cizgi(t.pts, S.odak ? 4 : 2, t.src === 'manual' || t.pts.length === 2).forEach(l => izKatman.addLayer(l));
+  for (const t of liste) if (t.pts?.length > 1) cizgi(t.pts, S.odak ? 4 : 2, t.pts.length === 2).forEach(l => izKatman.addLayer(l));
   if (S.kayit) { const c = cizgi(S.kayit.k.p, 5); c.forEach(l => izKatman.addLayer(l)); canliCizgi = c; }
 }
 function takipAyarla(v) { S.takip = v; $('konum').setAttribute('aria-pressed', v); }
@@ -330,41 +347,55 @@ function pencere(baslik, html) {
 function kapat() { if (dlg.open) dlg.close(); }
 dlg.addEventListener('close', () => document.body.append($('bildirim')));
 dlg.addEventListener('click', e => { if (e.target === dlg) kapat(); });
-const ilSec = (id, v) => `<select id="${id}" required><option value="">Seç</option>${C.ILLER.slice(1).map((x, i) => [i + 1, x[0]]).sort((a, b) => a[1].localeCompare(b[1], 'tr')).map(([k, a]) => `<option value="${k}"${k === v ? ' selected' : ''}>${h(a)}</option>`).join('')}</select>`;
+const ilSec = (id, v, bos) => `<select id="${id}"${bos ? '' : ' required'}><option value="">${bos || 'Seç'}</option>${C.ILLER.slice(1).map((x, i) => [i + 1, x[0]]).sort((a, b) => a[1].localeCompare(b[1], 'tr')).map(([k, a]) => `<option value="${k}"${k === v ? ' selected' : ''}>${h(a)}</option>`).join('')}</select>`;
 const turSec = v => `<select id="ftur"><option value="is"${v !== 'ozel' ? ' selected' : ''}>İş</option><option value="ozel"${v === 'ozel' ? ' selected' : ''}>Özel</option></select>`;
 const aracSec = v => S.ayar.araclar.length ? `<label>Araç<select id="farac"><option value="">Seçilmedi</option>${S.ayar.araclar.map(a => `<option value="${h(a.id)}"${a.id === v ? ' selected' : ''}>${h(a.plaka)} ${h(aracAd(a))}</option>`).join('')}</select></label>` : '';
 const sayiOku = v => { let s = String(v).trim().replace(/\s/g, ''); if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); return s === '' ? NaN : +s; };
 
 function yolAc(id) {
   const t = S.trips.find(x => x.id === id); if (!t) return;
-  const ara = t.gecilen.filter(k => k !== t.from && k !== t.to).map(ad);
+  const ara = t.gecilen.filter(k => k !== t.from && k !== t.to).map(ad), rotali = t.src === 'manual' && typeof t.from === 'number' && typeof t.to === 'number' && t.from !== t.to;
   pencere(t.from === t.to ? ad(t.from) : `${ad(t.from)} → ${ad(t.to)}`, `<p>${tarih(t.start, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}${t.src === 'manual' ? '' : `, ${saat(t.start)}–${saat(t.end)} (${sure(t.end - t.start)}). Ortalama ${sayi(t.km / Math.max((t.end - t.start) / 3600000, .01))} km/sa`}.</p>
-  ${ara.length ? `<p>Geçilen: ${h(ara.join(', '))}.</p>` : ''}${t.tahmini >= 1 ? `<p class="ipucu">${km(t.tahmini)} km’si tahmini: bu bölümde konum kaydı yok.</p>` : ''}
+  ${ara.length ? `<p>Geçilen: ${h(ara.join(', '))}.</p>` : ''}${t.tahmini >= 1 ? `<p class="ipucu">${km(t.tahmini)} km’si tahmini${rotali ? '. Gittiğin yolu seçersen km de düzelir' : ': bu bölümde konum kaydı yok'}.</p>` : ''}
   <form id="f"><div class="cift"><label>Kilometre<input id="fkm" inputmode="decimal" value="${String(t.km).replace('.', ',')}" required></label><label>Tür${turSec(t.tag)}</label></div>${aracSec(t.arac)}
   <label>Not<input id="fnot" value="${h(t.note)}" placeholder="Müşteri, şantiye, proje" maxlength="200"></label><button class="ana mavi">Kaydet</button></form>
-  <div class="dugmeler" style="margin-top:10px">${t.pts?.length > 1 ? '<button class="ikinci" id="goster">Haritada göster</button>' : ''}<button class="sil" id="sil">Yolculuğu sil</button></div>`);
+  <div class="dugmeler" style="margin-top:10px">${t.pts?.length > 1 ? '<button class="ikinci" id="goster">Haritada göster</button>' : ''}${rotali ? `<button class="ikinci" id="rotasec">${t.rota ? 'Rotayı değiştir' : 'Rotayı seç'}</button>` : ''}<button class="sil" id="sil">Yolculuğu sil</button></div>`);
   $('f').onsubmit = async e => {
     e.preventDefault(); const k = sayiOku($('fkm').value); if (!(k > 0 && k < 20000)) return bildir('Kilometreyi kontrol et.');
-    const y = { ...t, km: k, tahmini: k === t.km ? t.tahmini : 0, tag: $('ftur').value, note: $('fnot').value.trim(), arac: $('farac') ? $('farac').value || null : t.arac ?? null };
+    const y = { ...t, km: k, tahmini: k === t.km ? t.tahmini : 0, rota: k === t.km ? t.rota : undefined, tag: $('ftur').value, note: $('fnot').value.trim(), arac: $('farac') ? $('farac').value || null : t.arac ?? null };
     try { await DB.koy([y]); } catch (x) { return kaydetHata(x); } S.trips[S.trips.findIndex(x => x.id === id)] = y; kapat(); yenile();
   };
-  if ($('goster')) $('goster').onclick = () => { kapat(); S.odak = S.trips.find(x => x.id === id); git('harita'); izleriCiz(); levhaCiz(); altCiz(); map.fitBounds(t.pts.map(p => [p[0], p[1]]), { ...dolgu(), maxZoom: 15 }); };
+  if ($('goster')) $('goster').onclick = () => { kapat(); haritadaAc(S.trips.find(x => x.id === id)); };
+  if ($('rotasec')) $('rotasec').onclick = () => rotaAc(id);
   $('sil').onclick = async () => {
     try { await DB.sil(id); } catch (x) { return kaydetHata(x); } S.trips = S.trips.filter(x => x.id !== id); if (S.odak?.id === id) S.odak = null; kapat(); yenile();
     bildir('Yolculuk silindi.', 'Geri al', async () => { try { await DB.koy([t]); S.trips.push(t); yenile(); } catch (x) { kaydetHata(x); } });
   };
 }
+function rotaAc(id) {
+  const t = S.trips.find(x => x.id === id), kmDegis = t.tahmini > 0 || t.rota; let y = null;
+  pencere(`${ad(t.from)} → ${ad(t.to)}`, `<form id="f"><label>Üzerinden${ilSec('fara', null, 'Farketmez')}<small>Gittiğin yol listede yoksa geçtiğin bir ili seç.</small></label><div id="frota"></div>${kmDegis ? '' : '<p class="ipucu">Yazdığın km korunur, yalnızca haritadaki çizgi değişir.</p>'}<button class="ana mavi" id="fkaydet" disabled>Bu yolu kaydet</button></form>`);
+  const ara = rotaKutu($('frota'), v => { y = v; $('fkaydet').disabled = !v; }); $('fara').onchange = () => ara(t.from, t.to, +$('fara').value); ara(t.from, t.to, 0);
+  $('f').onsubmit = async e => {
+    e.preventDefault(); if (!y) return;
+    const yeni = { ...t, pts: y.pts.map(p => [p[0], p[1], t.start]), gecilen: y.gecilen, ...(kmDegis ? { km: y.km, tahmini: 0, rota: true } : {}) };
+    try { await DB.koy([yeni]); } catch (x) { return kaydetHata(x); } S.trips[S.trips.findIndex(x => x.id === id)] = yeni; kapat(); yenile(); haritadaAc(yeni);
+  };
+}
+function haritadaAc(t) { S.odak = t; git('harita'); izleriCiz(); levhaCiz(); altCiz(); map.fitBounds(t.pts.map(p => [p[0], p[1]]), { ...dolgu(), maxZoom: 15 }); }
 function ekleAc() {
   pencere('Yolculuk ekle', `<form id="f"><label>Tarih<input type="date" id="ft" value="${C.gunAnahtari(Date.now())}" max="${C.gunAnahtari(Date.now())}" required></label>
   <div class="cift"><label>Nereden${ilSec('fa')}</label><label>Nereye${ilSec('fb')}</label></div>
+  <label>Üzerinden${ilSec('fara', null, 'Farketmez')}</label><div id="frota"></div>
   <label class="onay"><input type="checkbox" id="fgd">Gidiş ve dönüş</label>
-  <div class="cift"><label>Tek yön km<input id="fkm" inputmode="decimal" required></label><label>Tür${turSec()}</label></div>${aracSec(secili())}<p class="ipucu" id="fip">Şehirleri seçince km tahmini yazılır, doğrusunu biliyorsan değiştir.</p>
+  <div class="cift"><label>Tek yön km<input id="fkm" inputmode="decimal" required></label><label>Tür${turSec()}</label></div>${aracSec(secili())}<p class="ipucu" id="fip">Seçtiğin yolun km’si yazılır. Aracın göstergesini biliyorsan değiştir.</p>
   <label>Not<input id="fnot" placeholder="Müşteri, şantiye, proje" maxlength="200"></label><button class="ana mavi">Ekle</button></form>`);
-  let tahmin = true; const f = () => { const a = +$('fa').value, b = +$('fb').value; if (a && b && tahmin) $('fkm').value = a === b ? '' : C.tahminKm(a, b); };
-  $('fa').onchange = $('fb').onchange = f; $('fkm').oninput = () => { tahmin = !$('fkm').value; };
+  let elle = false, yol = null; const A = () => +$('fa').value, B = () => +$('fb').value;
+  const kmYaz = () => { if (!elle && A() && B()) $('fkm').value = A() === B() ? '' : yol ? yol.km : C.tahminKm(A(), B()); };
+  const ara = rotaKutu($('frota'), v => { yol = v; kmYaz(); }); $('fa').onchange = $('fb').onchange = $('fara').onchange = () => ara(A(), B(), +$('fara').value); $('fkm').oninput = () => { elle = !!$('fkm').value; };
   $('f').onsubmit = async e => {
     e.preventDefault(); const a = +$('fa').value, b = +$('fb').value, k = sayiOku($('fkm').value); if (!(k > 0 && k < 20000)) return bildir('Kilometreyi kontrol et.');
-    const st = new Date($('ft').value + 'T12:00').getTime(), simdi = Date.now(), kur = (x, y, i) => ({ id: 'm' + simdi + i, src: 'manual', start: st + i * 1000, end: st + i * 1000, km: k, tahmini: tahmin ? k : 0, from: x, to: y, gecilen: [x, y].filter((v, j, d) => d.indexOf(v) === j), durulan: [], tag: $('ftur').value, note: $('fnot').value.trim(), arac: $('farac')?.value || null, pts: x === y ? [] : [[C.ILLER[x][1], C.ILLER[x][2], st], [C.ILLER[y][1], C.ILLER[y][2], st]] });
+    const st = new Date($('ft').value + 'T12:00').getTime(), simdi = Date.now(), kur = (x, y, i) => ({ id: 'm' + simdi + i, src: 'manual', start: st + i * 1000, end: st + i * 1000, km: k, tahmini: elle || yol ? 0 : k, rota: !!yol && !elle, from: x, to: y, gecilen: yol ? (i ? [...yol.gecilen].reverse() : yol.gecilen) : [x, y].filter((v, j, d) => d.indexOf(v) === j), durulan: [], tag: $('ftur').value, note: $('fnot').value.trim(), arac: $('farac')?.value || null, pts: x === y ? [] : yol ? (i ? [...yol.pts].reverse() : yol.pts).map(p => [p[0], p[1], st]) : [[C.ILLER[x][1], C.ILLER[x][2], st], [C.ILLER[y][1], C.ILLER[y][2], st]] });
     const yeni = $('fgd').checked ? [kur(a, b, 0), kur(b, a, 1)] : [kur(a, b, 0)];
     try { await DB.koy(yeni); } catch (x) { return kaydetHata(x); } S.trips.push(...yeni); kapat(); yenile(); bildir(yeni.length > 1 ? 'Gidiş ve dönüş eklendi.' : 'Yolculuk eklendi.');
   };
@@ -384,7 +415,7 @@ function ayarAc() {
   <div class="grup"><h3>Geçmiş ve dosyalar</h3><p class="ipucu">Google Zaman Çizelgesi veya GPX dosyası alınabilir.</p><button class="ikinci" id="agoogle" style="width:100%">Geçmiş yolculukları aktar</button></div>
   <div class="grup"><h3>Yedek</h3><p class="ipucu">Kayıtların yalnızca bu telefonda durur. Uygulamayı silersen kayıtlar da silinir; ayda bir yedek al. ${a.yedek ? `Son yedek: ${tarih(a.yedek)}.` : 'Henüz yedek alınmadı.'}</p><div class="dugmeler"><button class="ikinci" id="ayedek">Yedek al</button><button class="ikinci" id="ayukle">Yedeği geri yükle</button></div></div>
   <div class="grup"><h3>Yardım</h3><div class="dugmeler"><button class="ikinci" id="aizin">Konum izni</button><button class="ikinci" id="aekran">Ekranı açık tutma</button></div></div>
-  <div class="grup"><h3>Tüm kayıtları sil</h3><label>Onaylamak için SİL yaz<input id="asil" autocomplete="off" autocapitalize="characters"></label><button class="sil" id="asilb">Hepsini sil</button><p class="ipucu">Sınır ve yol verisi: Natural Earth. Yakın harita: OpenStreetMap; yakınlaştırdığında yalnızca baktığın bölgenin görüntüsü istenir.</p></div>`);
+  <div class="grup"><h3>Tüm kayıtları sil</h3><label>Onaylamak için SİL yaz<input id="asil" autocomplete="off" autocapitalize="characters"></label><button class="sil" id="asilb">Hepsini sil</button><p class="ipucu">Sınır ve yol verisi: Natural Earth. Yakın harita: OpenStreetMap; yakınlaştırdığında yalnızca baktığın bölgenin görüntüsü istenir. Elle eklediğin yolun çizimi: OSRM; yalnızca seçtiğin illerin merkez konumu gönderilir.</p></div>`);
   $('f').onsubmit = e => {
     e.preventDefault(); const s = (id, v) => { const x = sayiOku($(id).value); return x >= 0 ? x : v; };
     Object.assign(a, { oncekiKm: s('aon', 0), otomatik: $('aot').checked });
@@ -457,6 +488,14 @@ $('dosya').onchange = async e => { const f = [...e.target.files]; e.target.value
 $('konum').onclick = () => { takipAyarla(true); if (S.izleme == null) izle(); if (S.son) map.setView([S.son.lat, S.son.lng], 14); else bildir('Konum aranıyor…'); };
 $('sigdir').onclick = () => { takipAyarla(false); map.fitBounds(TR, dolgu()); };
 
+/* ---------- iPhone ana ekran yüksekliği ---------- */
+function boyAyarla() { // iOS, ana ekrandan açılınca yüksekliği durum çubuğu kadar eksik verebiliyor
+  if (!navigator.standalone) return;
+  const tam = innerWidth > innerHeight ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height), eksik = tam - innerHeight;
+  document.documentElement.style.height = eksik > 0 && eksik <= 80 ? tam + 'px' : ''; map?.invalidateSize();
+}
+addEventListener('resize', boyAyarla);
+
 /* ---------- Açılış ---------- */
 (async () => {
   const al = async f => { const r = await fetch('data/' + f); if (!r.ok) throw new Error(f); return r.json(); };
@@ -468,6 +507,6 @@ $('sigdir').onclick = () => { takipAyarla(false); map.fitBounds(TR, dolgu()); };
     if (k) { S.kayit = { k: new C.Kayit(await DB.hepsi('canli')), t: k.t, oto: k.oto, arac: k.arac ?? null }; takipAyarla(true); izle(); ekranAcik(); bildir('Yarım kalan yolculuk kaydı sürüyor.'); }
     else if (S.ayar.otomatik && localStorage.getItem('yd-konum')) izle();
   } catch (e) { console.error(e); bildir('Kayıt alanı açılamadı. Özel sekmede kayıt tutulamaz.'); }
-  yenile(); if (!S.kayit) map.fitBounds(TR, dolgu());
+  boyAyarla(); yenile(); if (!S.kayit) map.fitBounds(TR, dolgu());
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })().catch(e => { console.error(e); document.body.insertAdjacentHTML('afterbegin', '<p style="padding:60px 20px">Uygulama açılamadı. İnternete bağlanıp yeniden dene.</p>'); });

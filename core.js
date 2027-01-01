@@ -151,6 +151,16 @@ export function yolculukKur({ id, src, p, km, tahmini = 0, bul, tag = 'is', note
 export const kusUcusu = (a, b) => mesafe(ILLER[a][1], ILLER[a][2], ILLER[b][1], ILLER[b][2]) / 1000;
 export const tahminKm = (a, b) => Math.round(kusUcusu(a, b) * 1.3);
 
+/* ---------- Karayolu rotası (OSRM) ---------- */
+export const rotaAdresi = iller => 'https://router.project-osrm.org/route/v1/driving/' + iller.map(k => `${ILLER[k][2]},${ILLER[k][1]}`).join(';') + `?overview=full&geometries=geojson&alternatives=${iller.length === 2 ? 3 : 'false'}`;
+export function rotaOku(veri, bul) { // [{km, pts, gecilen}], kısa olan değil OSRM'nin en hızlısı önce
+  if (veri?.code !== 'Ok' || !Array.isArray(veri.routes)) return [];
+  return veri.routes.filter(y => y.distance > 0 && y.geometry?.coordinates?.length > 1).map(y => {
+    const t = yolculukKur({ id: '', src: 'manual', p: y.geometry.coordinates.map(([x, e]) => [e, x, 0]), km: y.distance / 1000, bul });
+    return { km: Math.round(y.distance / 1000), pts: t.pts, gecilen: t.gecilen };
+  });
+}
+
 /* ---------- Dosya aktarımı ---------- */
 const ARAC = /passenger.?vehicle|^in.?vehicle$|^in.?car$|^driving$|taxi|motorcycl/i;
 function nokta(v) {

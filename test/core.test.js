@@ -58,3 +58,8 @@ test('GPX, özet ve CSV', () => {
   const t = C.gpxOku(`<gpx><trk><trkseg>${n.join('')}</trkseg></trk></gpx>`, bul); assert.equal(t.length, 1); assert.ok(Math.abs(t[0].km - 11) < .2);
   t[0].note = '=1+1;"x"'; const o = C.ozet(t); assert.equal(o.adet, 1); assert.equal(o.gun, 1); assert.ok(C.csv(t, bul.ad).includes(`"'=1+1;""x"""`));
 });
+test('OSRM rotası okunur', () => {
+  const y = C.rotaOku({ code: 'Ok', routes: [{ distance: 500400, geometry: { coordinates: [[35.32, 37.0], [34.68, 37.97], [35.49, 38.73], [37.02, 39.75]] } }] }, bul);
+  assert.equal(y[0].km, 500); for (const il of [1, 51, 38, 58]) assert.ok(y[0].gecilen.includes(il), 'il ' + il);
+  assert.deepEqual(C.rotaOku({ code: 'NoRoute' }, bul), []); assert.match(C.rotaAdresi([1, 38, 58]), /35.32,37;35.49,38.73;37.02,39.75\?.*alternatives=false/);
+});
