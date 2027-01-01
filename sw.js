@@ -1,5 +1,5 @@
 // Uygulama dosyalarını saklar: internet yokken de açılır. Harita karoları bilerek saklanmaz.
-const SURUM = 'yd-2';
+const SURUM = 'yd-3';
 const DOSYALAR = ['./', 'index.html', 'style.css', 'app.js', 'core.js', 'vendor/leaflet.js', 'vendor/leaflet.css', 'data/iller.json', 'data/ulkeler.json', 'data/yollar.json',
   'fonts/overpass-latin-wght-normal.woff2', 'fonts/overpass-latin-ext-wght-normal.woff2', 'manifest.webmanifest', 'icons/180.png', 'icons/192.png', 'icons/512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(SURUM).then(c => c.addAll(DOSYALAR.map(d => new Request(d, { cache: 'reload' })))).then(() => self.skipWaiting())));
